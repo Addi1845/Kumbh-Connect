@@ -3,20 +3,29 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: KumbhConnect API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: auth
+  - name: groups
+  - name: messages
+  - name: sos
+  - name: qr
+  - name: announcements
+  - name: admin
+  - name: translate
+security:
+  - bearerAuth: []
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
+      security: []
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +33,796 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/send-otp:
+    post:
+      operationId: sendOtp
+      tags: [auth]
+      security: []
+      summary: Send a 6-digit OTP to a phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendOtpInput"
+      responses:
+        "200":
+          description: OTP sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpDispatchResult"
+
+  /auth/verify-otp:
+    post:
+      operationId: verifyOtp
+      tags: [auth]
+      security: []
+      summary: Verify OTP and return a JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyOtpInput"
+      responses:
+        "200":
+          description: Verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /groups/create:
+    post:
+      operationId: createGroup
+      tags: [groups]
+      summary: Create a family group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroupInput"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+
+  /groups/join:
+    post:
+      operationId: joinGroup
+      tags: [groups]
+      summary: Join a group by code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinGroupInput"
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+
+  /groups/mine:
+    get:
+      operationId: getMyGroup
+      tags: [groups]
+      summary: Get the current user's group with members
+      responses:
+        "200":
+          description: My group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyGroupResponse"
+
+  /messages/{groupId}:
+    get:
+      operationId: listMessages
+      tags: [messages]
+      summary: Get message history for a group
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageListResponse"
+
+  /messages:
+    post:
+      operationId: sendMessage
+      tags: [messages]
+      summary: Send a message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageInput"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /sos:
+    post:
+      operationId: triggerSos
+      tags: [sos]
+      summary: Trigger an SOS alert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerSosInput"
+      responses:
+        "200":
+          description: SOS triggered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SosAlert"
+
+  /sos/active:
+    get:
+      operationId: listActiveSos
+      tags: [sos]
+      summary: List active SOS alerts
+      responses:
+        "200":
+          description: Active SOS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SosListResponse"
+
+  /sos/{id}/resolve:
+    post:
+      operationId: resolveSos
+      tags: [sos]
+      summary: Mark an SOS alert resolved
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /qr/generate:
+    post:
+      operationId: generateQr
+      tags: [qr]
+      summary: Create or update the user's QR family card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateQrInput"
+      responses:
+        "200":
+          description: QR card created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrCardResponse"
+
+  /qr/mine:
+    get:
+      operationId: getMyQr
+      tags: [qr]
+      summary: Get current user's QR card if one exists
+      responses:
+        "200":
+          description: My QR card
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrCardResponse"
+
+  /qr/{token}:
+    get:
+      operationId: getQrByToken
+      tags: [qr]
+      security: []
+      summary: Public lookup of a QR family card by token
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: QR card
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicQrCard"
+
+  /announcements:
+    get:
+      operationId: listAnnouncements
+      tags: [announcements]
+      summary: List recent announcements
+      parameters:
+        - in: query
+          name: zone
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Announcements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementListResponse"
+    post:
+      operationId: createAnnouncement
+      tags: [announcements]
+      summary: Send a new announcement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAnnouncementInput"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags: [admin]
+      security: []
+      summary: Admin dashboard counters
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
+  /admin/sos:
+    get:
+      operationId: getAdminSos
+      tags: [admin]
+      security: []
+      summary: All active SOS alerts with user details
+      responses:
+        "200":
+          description: All SOS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SosListResponse"
+
+  /admin/announcements:
+    get:
+      operationId: getAdminAnnouncements
+      tags: [admin]
+      security: []
+      summary: Last 20 announcements (admin)
+      responses:
+        "200":
+          description: Announcements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementListResponse"
+
+  /translate:
+    post:
+      operationId: translateText
+      tags: [translate]
+      summary: Translate text to hi/mr/en using Gemini
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslateInput"
+      responses:
+        "200":
+          description: Translated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranslateResponse"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    SuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+
+    User:
+      type: object
+      required: [id, phone]
+      properties:
+        id:
+          type: integer
+        phone:
+          type: string
+        name:
+          type: string
+          nullable: true
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        lastSeen:
+          type: string
+          format: date-time
+          nullable: true
+
+    SendOtpInput:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          description: 10-digit Indian phone number
+
+    OtpDispatchResult:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        # Demo only — remove in production
+        otp:
+          type: string
+          nullable: true
+
+    VerifyOtpInput:
+      type: object
+      required: [phone, otp]
+      properties:
+        phone:
+          type: string
+        otp:
+          type: string
+        name:
+          type: string
+          nullable: true
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+
+    Group:
+      type: object
+      required: [id, name, code]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        code:
+          type: string
+        memberCount:
+          type: integer
+
+    MyGroupResponse:
+      type: object
+      properties:
+        group:
+          oneOf:
+            - $ref: "#/components/schemas/Group"
+            - type: "null"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupMember"
+
+    GroupMember:
+      type: object
+      required: [id, name, role]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+        status:
+          type: string
+        role:
+          type: string
+        lastSeen:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateGroupInput:
+      type: object
+      required: [groupName]
+      properties:
+        groupName:
+          type: string
+
+    JoinGroupInput:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+
+    Message:
+      type: object
+      required: [id, groupId, senderId, senderName, content, deliveryMode, createdAt]
+      properties:
+        id:
+          type: integer
+        groupId:
+          type: integer
+        senderId:
+          type: integer
+        senderName:
+          type: string
+        content:
+          type: string
+        deliveryMode:
+          type: string
+          enum: [wifi, mesh, sms]
+        hops:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    MessageListResponse:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+
+    SendMessageInput:
+      type: object
+      required: [groupId, content]
+      properties:
+        groupId:
+          type: integer
+        content:
+          type: string
+        deliveryMode:
+          type: string
+          enum: [wifi, mesh, sms]
+          default: wifi
+
+    SosAlert:
+      type: object
+      required: [id, userId, userName, severity, status, createdAt]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        userName:
+          type: string
+        userPhone:
+          type: string
+          nullable: true
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          nullable: true
+        longitude:
+          type: number
+          nullable: true
+        severity:
+          type: string
+        status:
+          type: string
+        aiBrief:
+          $ref: "#/components/schemas/AiBrief"
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AiBrief:
+      oneOf:
+        - type: "null"
+        - type: object
+          properties:
+            urgency:
+              type: string
+            incidentType:
+              type: string
+            recommendedResponse:
+              type: string
+            respondersNeeded:
+              type: integer
+            estimatedResponseTime:
+              type: string
+            priorityInstruction:
+              type: string
+
+    SosListResponse:
+      type: object
+      required: [alerts]
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SosAlert"
+
+    TriggerSosInput:
+      type: object
+      properties:
+        latitude:
+          type: number
+          nullable: true
+        longitude:
+          type: number
+          nullable: true
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+
+    QrFamilyMember:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        relation:
+          type: string
+          nullable: true
+        age:
+          type: integer
+          nullable: true
+
+    EmergencyContact:
+      type: object
+      required: [name, phone]
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        relation:
+          type: string
+          nullable: true
+
+    GenerateQrInput:
+      type: object
+      required: [familyName, members]
+      properties:
+        familyName:
+          type: string
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QrFamilyMember"
+        emergencyContact:
+          $ref: "#/components/schemas/EmergencyContact"
+
+    QrCardResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          nullable: true
+        scanUrl:
+          type: string
+          nullable: true
+        familyName:
+          type: string
+          nullable: true
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QrFamilyMember"
+        emergencyContact:
+          $ref: "#/components/schemas/EmergencyContact"
+        scanCount:
+          type: integer
+        lastScanned:
+          type: string
+          format: date-time
+          nullable: true
+
+    PublicQrCard:
+      type: object
+      required: [familyName, members]
+      properties:
+        familyName:
+          type: string
+        zone:
+          type: string
+          nullable: true
+        gate:
+          type: string
+          nullable: true
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QrFamilyMember"
+        emergencyContact:
+          $ref: "#/components/schemas/EmergencyContact"
+
+    Announcement:
+      type: object
+      required: [id, content, createdAt]
+      properties:
+        id:
+          type: integer
+        zone:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AnnouncementListResponse:
+      type: object
+      required: [announcements]
+      properties:
+        announcements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Announcement"
+
+    CreateAnnouncementInput:
+      type: object
+      required: [content]
+      properties:
+        zone:
+          type: string
+          default: ALL
+        content:
+          type: string
+
+    AdminStats:
+      type: object
+      required: [activeSos, resolvedToday, totalUsers, totalGroups, activeZones]
+      properties:
+        activeSos:
+          type: integer
+        resolvedToday:
+          type: integer
+        totalUsers:
+          type: integer
+        totalGroups:
+          type: integer
+        activeZones:
+          type: integer
+
+    TranslateInput:
+      type: object
+      required: [text, targetLang]
+      properties:
+        text:
+          type: string
+        targetLang:
+          type: string
+          enum: [hi, mr, en]
+
+    TranslateResponse:
+      type: object
+      required: [translated, targetLang]
+      properties:
+        translated:
+          type: string
+        targetLang:
+          type: string

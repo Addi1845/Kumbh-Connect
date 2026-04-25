@@ -1,0 +1,603 @@
+Add a complete backend to this existing KumbhConnect 
+React + Vite project on Replit.
+
+The backend runs alongside the frontend in the same 
+Replit project using concurrently.
+
+=============================================================
+TECH STACK
+=============================================================
+Runtime:    Node.js
+Framework:  Express.js
+Realtime:   Socket.io
+Database:   PostgreSQL (Replit built-in via DATABASE_URL)
+ORM:        pg (node-postgres, raw SQL — no ORM)
+Auth:       JWT (jsonwebtoken) + bcrypt
+SMS:        Twilio (optional, mock if no credentials)
+QR tokens:  nanoid (short unique tokens)
+Dev:        concurrently (run frontend + backend together)
+
+=============================================================
+FILE STRUCTURE
+=============================================================
+server/
+  index.js          (main entry, Express + Socket.io)
+  db.js             (PostgreSQL pool setup)
+  schema.sql        (all table definitions)
+  middleware/
+    auth.js         (JWT verification middleware)
+  routes/
+    auth.js         (OTP, verify, JWT issue)
+    groups.js       (create, join, get group)
+    messages.js     (send, get history)
+    sos.js          (trigger, resolve, get active)
+    qr.js           (generate, get by token, notify)
+    announcements.js(send, get recent)
+    admin.js        (stats, all SOS, all announcements)
+  socket/
+    handlers.js     (all socket.io event handlers)
+
+=============================================================
+PACKAGE.JSON CHANGES
+=============================================================
+Add to dependencies:
+  "express": "^4.18.2",
+  "socket.io": "^4.6.1",
+  "cors": "^2.8.5",
+  "pg": "^8.11.0",
+  "jsonwebtoken": "^9.0.0",
+  "bcrypt": "^5.1.0",
+  "nanoid": "^3.3.6",
+  "dotenv": "^16.0.3",
+  "concurrently": "^8.2.0",
+  "twilio": "^4.14.0"
+
+Update scripts:
+  "dev": "concurrently \"vite --port 3000\" 
+          \"node server/index.js\"",
+  "server": "node server/index.js",
+  "db:init": "node server/db-init.js"
+
+=============================================================
+ENVIRONMENT VARIABLES (.env)
+=============================================================
+DATABASE_URL=         (auto-set by Replit PostgreSQL)
+JWT_SECRET=           kumbhconnect_jwt_secret_2027
+JWT_EXPIRES_IN=       7d
+PORT=                 3001
+CLIENT_URL=           https://your-replit-app.replit.app
+TWILIO_SID=           (optional)
+TWILIO_TOKEN=         (optional)
+TWILIO_PHONE=         (optional)
+GEMINI_API_KEY=       (for AI features)
+
+=============================================================
+DATABASE SCHEMA — server/schema.sql
+=============================================================
+Run this on startup via db-init.js
+
+-- USERS TABLE
+CREATE TABLE IF NOT EXISTS users (
+  id            SERIAL PRIMARY KEY,
+  phone         VARCHAR(15) UNIQUE NOT NULL,
+  name          VARCHAR(100),
+  zone          VARCHAR(5),
+  gate          VARCHAR(10),
+  status        VARCHAR(20) DEFAULT 'safe',
+  last_seen     TIMESTAMP DEFAULT NOW(),
+  last_location JSONB,
+  created_at    TIMESTAMP DEFAULT NOW()
+);
+
+-- OTP TABLE (temporary, expires in 10 min)
+CREATE TABLE IF NOT EXISTS otps (
+  id         SERIAL PRIMARY KEY,
+  phone      VARCHAR(15) NOT NULL,
+  code       VARCHAR(6) NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  used       BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- FAMILY GROUPS TABLE
+CREATE TABLE IF NOT EXISTS groups (
+  id         SERIAL PRIMARY KEY,
+  name       VARCHAR(100) NOT NULL,
+  code       VARCHAR(10) UNIQUE NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- GROUP MEMBERS TABLE
+CREATE TABLE IF NOT EXISTS group_members (
+  id        SERIAL PRIMARY KEY,
+  group_id  INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+  user_id   INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  role      VARCHAR(30) DEFAULT 'member',
+  joined_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(group_id, user_id)
+);
+
+-- MESSAGES TABLE
+CREATE TABLE IF NOT EXISTS messages (
+  id           SERIAL PRIMARY KEY,
+  group_id     INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+  sender_id    INTEGER REFERENCES users(id),
+  content      TEXT NOT NULL,
+  delivery_mode VARCHAR(10) DEFAULT 'wifi',
+  hops         INTEGER DEFAULT 0,
+  created_at   TIMESTAMP DEFAULT NOW()
+);
+
+-- SOS ALERTS TABLE
+CREATE TABLE IF NOT EXISTS sos_alerts (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER REFERENCES users(id),
+  zone         VARCHAR(5),
+  gate         VARCHAR(10),
+  latitude     DECIMAL(10, 8),
+  longitude    DECIMAL(11, 8),
+  severity     VARCHAR(20) DEFAULT 'CRITICAL',
+  status       VARCHAR(20) DEFAULT 'ACTIVE',
+  resolved_by  INTEGER REFERENCES users(id),
+  resolved_at  TIMESTAMP,
+  ai_brief     JSONB,
+  created_at   TIMESTAMP DEFAULT NOW()
+);
+
+-- QR FAMILY CARDS TABLE
+CREATE TABLE IF NOT EXISTS qr_cards (
+  id            SERIAL PRIMARY KEY,
+  user_id       INTEGER REFERENCES users(id),
+  token         VARCHAR(20) UNIQUE NOT NULL,
+  family_name   VARCHAR(100),
+  zone          VARCHAR(5),
+  gate          VARCHAR(10),
+  members       JSONB NOT NULL,
+  emergency_contact JSONB,
+  scan_count    INTEGER DEFAULT 0,
+  last_scanned  TIMESTAMP,
+  created_at    TIMESTAMP DEFAULT NOW()
+);
+
+-- ANNOUNCEMENTS TABLE
+CREATE TABLE IF NOT EXISTS announcements (
+  id         SERIAL PRIMARY KEY,
+  zone       VARCHAR(10) DEFAULT 'ALL',
+  content    TEXT NOT NULL,
+  sent_by    INTEGER REFERENCES users(id),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- INDEXES for performance
+CREATE INDEX IF NOT EXISTS idx_messages_group 
+  ON messages(group_id);
+CREATE INDEX IF NOT EXISTS idx_sos_zone 
+  ON sos_alerts(zone, status);
+CREATE INDEX IF NOT EXISTS idx_announcements_zone 
+  ON announcements(zone, created_at DESC);
+
+=============================================================
+SERVER ENTRY — server/index.js
+=============================================================
+- Express app on PORT 3001
+- CORS: origin = CLIENT_URL + localhost:3000
+- express.json() body parser
+- Mount all routes under /api
+- Attach socket.io to HTTP server
+- Import socket handlers
+- On startup: run schema.sql to create tables
+- Graceful error handling, never crash
+
+=============================================================
+DATABASE — server/db.js
+=============================================================
+const { Pool } = require('pg')
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' 
+       ? { rejectUnauthorized: false } 
+       : false
+})
+
+Export: pool, and a query helper:
+const query = (text, params) => pool.query(text, params)
+
+=============================================================
+AUTH MIDDLEWARE — server/middleware/auth.js
+=============================================================
+Verify JWT from Authorization: Bearer token header.
+Attach decoded user to req.user.
+Return 401 if missing or invalid.
+
+=============================================================
+ROUTE: AUTH — /api/auth
+=============================================================
+
+POST /api/auth/send-otp
+Body: { phone }
+Logic:
+  1. Validate phone (10 digits, Indian number)
+  2. Generate 6-digit OTP: Math.floor(100000 + 
+     Math.random() * 900000).toString()
+  3. Delete any existing OTP for this phone
+  4. Insert new OTP with expires_at = NOW() + 10 minutes
+  5. If Twilio configured: send real SMS
+     If not: log OTP to console + return in response
+     (for demo: always return otp in response body)
+  6. Return { success: true, otp: generatedOtp }
+     (in production remove otp from response)
+
+POST /api/auth/verify-otp
+Body: { phone, otp, name, zone }
+Logic:
+  1. Find OTP record for phone where used=false 
+     and expires_at > NOW()
+  2. If not found or code mismatch: 401 "Invalid OTP"
+  3. Mark OTP as used
+  4. Upsert user (INSERT ... ON CONFLICT(phone) 
+     DO UPDATE SET name, zone, last_seen)
+  5. Generate JWT: { id, phone, name, zone }
+  6. Return { token, user: { id, phone, name, zone } }
+
+=============================================================
+ROUTE: GROUPS — /api/groups
+=============================================================
+All routes require auth middleware.
+
+POST /api/groups/create
+Body: { groupName }
+Logic:
+  1. Generate unique 6-char code: 
+     nanoid with alphabet A-Z0-9, size 6
+  2. INSERT into groups
+  3. INSERT creator into group_members as 'admin'
+  4. Return { group: { id, name, code } }
+
+POST /api/groups/join
+Body: { code }
+Logic:
+  1. Find group by code (case insensitive)
+  2. If not found: 404
+  3. Check if user already member: if yes return group
+  4. INSERT into group_members as 'member'
+  5. Emit socket event "member_joined" to group room
+  6. Return { group: { id, name, code, memberCount } }
+
+GET /api/groups/mine
+Logic:
+  1. SELECT group + members for req.user.id
+  2. Return { group, members } or null if no group
+
+GET /api/groups/:id/members
+Logic:
+  1. Verify user is member of group
+  2. Return all members with user details + online status
+
+=============================================================
+ROUTE: MESSAGES — /api/messages
+=============================================================
+All routes require auth middleware.
+
+GET /api/messages/:groupId?limit=50&before=messageId
+Logic:
+  1. Verify user is member of group
+  2. SELECT messages with sender info, paginated
+  3. Return { messages: [...], hasMore: boolean }
+
+POST /api/messages
+Body: { groupId, content, deliveryMode }
+Logic:
+  1. Verify user is member of group
+  2. INSERT message
+  3. Emit "receive_message" socket event to group room:
+     { id, content, sender, deliveryMode, createdAt }
+  4. Return { message }
+
+=============================================================
+ROUTE: SOS — /api/sos
+=============================================================
+
+POST /api/sos  (requires auth)
+Body: { latitude, longitude, zone, gate }
+Logic:
+  1. INSERT SOS alert with status ACTIVE
+  2. Call Gemini API to generate AI brief:
+     POST to Gemini with prompt describing the incident
+     Store result in ai_brief column
+  3. Emit "sos_alert" to socket room of that zone:
+     { id, user: {name}, zone, gate, lat, lng, 
+       severity: "CRITICAL", aiBreif, createdAt }
+  4. Emit "new_sos" to admin room
+  5. If Twilio: send SMS to emergency number
+  6. Return { alert, aiBrief }
+
+GET /api/sos/active  (requires auth)
+Logic:
+  SELECT all active SOS alerts with user info
+  Order by created_at DESC
+  Return { alerts }
+
+POST /api/sos/:id/resolve  (requires auth)
+Logic:
+  1. UPDATE sos_alerts SET status=RESOLVED, 
+     resolved_by, resolved_at
+  2. Emit "sos_resolved" to admin room: { id }
+  3. Emit "sos_cancelled" to zone room: { id }
+  4. Return { success: true }
+
+=============================================================
+ROUTE: QR — /api/qr
+=============================================================
+
+POST /api/qr/generate  (requires auth)
+Body: { familyName, zone, gate, members[], 
+        emergencyContact }
+Logic:
+  1. Generate unique token: nanoid(12)
+  2. Upsert qr_cards for this user
+     (one card per user — update if exists)
+  3. Return { token, scanUrl: 
+     CLIENT_URL/scan/TOKEN, card }
+
+GET /api/qr/:token  (public)
+Logic:
+  1. SELECT qr_card by token
+  2. If not found: 404
+  3. UPDATE scan_count++, last_scanned = NOW()
+  4. Emit "qr_scanned" socket event to card owner
+  5. Return { familyName, zone, gate, members,
+              emergencyContact }
+
+POST /api/qr/:token/notify  (public)
+Body: { scannedBy, location }
+Logic:
+  1. Find card owner
+  2. Emit "qr_scanned" event to owner's socket
+  3. Return { success: true }
+
+=============================================================
+ROUTE: ANNOUNCEMENTS — /api/announcements
+=============================================================
+
+GET /api/announcements?zone=B  (requires auth)
+Logic:
+  SELECT last 10 announcements where zone = zone 
+  OR zone = 'ALL', ordered by created_at DESC
+  Return { announcements }
+
+POST /api/announcements  (requires auth)
+Body: { zone, content }
+Logic:
+  1. INSERT announcement
+  2. Emit "new_announcement" to zone room 
+     (or broadcast if zone = ALL):
+     { zone, content, createdAt }
+  3. Return { announcement }
+
+=============================================================
+ROUTE: ADMIN — /api/admin
+=============================================================
+No auth for prototype (add later).
+
+GET /api/admin/stats
+Return:
+{
+  activeSos: COUNT from sos_alerts where status=ACTIVE,
+  resolvedToday: COUNT resolved today,
+  usersOnline: COUNT from socket connected users,
+  activeZones: COUNT distinct zones with active users
+}
+
+GET /api/admin/sos
+Return all active SOS with user details + AI brief
+
+GET /api/admin/announcements
+Return last 20 announcements
+
+=============================================================
+SOCKET.IO — server/socket/handlers.js
+=============================================================
+const connectedUsers = new Map()
+// Map: socketId → { userId, zone, name }
+
+const onlineCount = new Map()
+// Map: zone → Set of userIds
+
+Events to handle:
+
+join_zone:
+  socket.join("zone_" + zone)
+  socket.join("admin")
+  Add to connectedUsers + onlineCount
+  Broadcast to zone: "user_online" { userId, name, zone }
+  Emit to admin: "stats_update" { onlineCount }
+
+join_personal:
+  socket.join("user_" + userId)
+
+send_message:
+  Payload: { groupId, content, deliveryMode }
+  Save to DB (call message route logic)
+  Emit "receive_message" to "group_" + groupId
+
+join_group:
+  socket.join("group_" + groupId)
+
+sos_trigger:
+  Payload: { userId, zone, lat, lng }
+  Save to DB (call SOS route logic)
+  Emit "sos_alert" to "zone_" + zone
+  Emit "new_sos" to "admin"
+
+sos_cancel:
+  Payload: { sosId }
+  UPDATE status in DB
+  Emit "sos_resolved" to "admin"
+
+location_update:
+  Payload: { userId, zone, gate, lat, lng }
+  UPDATE users SET last_location, last_seen
+  Emit to user's group: "member_location" { userId, lat, lng }
+
+disconnect:
+  Remove from connectedUsers
+  Update onlineCount
+  Emit "user_offline" to their zone
+
+=============================================================
+GEMINI AI INTEGRATION — server/services/gemini.js
+=============================================================
+
+async function generateSOSBrief(sosData) {
+  const { name, zone, gate, lat, lng } = sosData
+  
+  const prompt = `
+    You are an emergency response AI for Kumbh Mela Nashik.
+    A pilgrim has triggered an SOS alert.
+    
+    Pilgrim: ${name}
+    Location: Zone ${zone}, Gate ${gate}
+    Coordinates: ${lat}, ${lng}
+    Time: ${new Date().toLocaleTimeString('en-IN')}
+    
+    Generate a structured emergency brief in JSON only:
+    {
+      "urgency": "CRITICAL or HIGH or MEDIUM",
+      "incident_type": "short phrase",
+      "recommended_response": "one sentence",
+      "responders_needed": number,
+      "estimated_response_time": "X minutes",
+      "priority_instruction": "one clear instruction"
+    }
+  `
+  
+  Fetch to Gemini API endpoint with API key from env.
+  Parse JSON from response.
+  Return parsed object.
+  On error: return default brief with CRITICAL urgency.
+}
+
+Also create:
+async function translateMessage(text, targetLang) {
+  Translates message to Hindi/Marathi/English.
+  Used by translate endpoint.
+  Return translated string.
+}
+
+Export both functions.
+
+=============================================================
+API ENDPOINT: TRANSLATE — /api/translate
+=============================================================
+POST /api/translate  (requires auth)
+Body: { text, targetLang }
+targetLang: "hi" | "mr" | "en"
+Logic:
+  1. Call translateMessage() from gemini.js
+  2. Return { translated, targetLang }
+
+=============================================================
+ERROR HANDLING
+=============================================================
+Global Express error handler:
+- 400: Validation errors
+- 401: Auth errors  
+- 404: Not found
+- 500: Server errors
+
+All errors return:
+{ error: true, message: "human readable message", 
+  code: "ERROR_CODE" }
+
+Never expose stack traces in production.
+Log all errors with timestamp to console.
+
+=============================================================
+DB INIT — server/db-init.js
+=============================================================
+Read schema.sql and execute on startup.
+Log "Database initialized" on success.
+Log error and exit(1) on failure.
+Run automatically when server starts.
+
+=============================================================
+CORS CONFIGURATION
+=============================================================
+Allow origins:
+- process.env.CLIENT_URL
+- http://localhost:3000
+- https://*.replit.app  (wildcard for Replit)
+
+Allow methods: GET, POST, PUT, DELETE, OPTIONS
+Allow headers: Content-Type, Authorization
+Credentials: true
+
+=============================================================
+RATE LIMITING
+=============================================================
+Use express-rate-limit:
+- /api/auth/send-otp: 5 requests per 15 min per IP
+- /api/sos: 3 requests per 5 min per user
+- General API: 100 requests per 15 min per IP
+
+=============================================================
+HEALTH CHECK
+=============================================================
+GET /health
+Return:
+{
+  status: "ok",
+  timestamp: new Date(),
+  database: "connected" or "error",
+  socketConnections: connectedUsers.size,
+  uptime: process.uptime()
+}
+
+=============================================================
+REPLIT SPECIFIC
+=============================================================
+In server/index.js:
+- Server listens on 0.0.0.0 (not localhost)
+- Port from process.env.PORT || 3001
+- Keep-alive: respond to GET / with 200 
+  to prevent Replit sleep
+
+In package.json:
+Add "engines": { "node": ">=18.0.0" }
+
+.replit file update:
+run = "npm run dev"
+
+=============================================================
+DEMO DATA — server/seed.js
+=============================================================
+Create a seed script for hackathon demo:
+
+Insert:
+- 3 demo users (Rajesh Sharma / Sunita Devi / Amit Verma)
+  with phone numbers and Zone B/C assignment
+- 1 family group "Sharma Family" code: NAS-772
+  with all 3 as members
+- 5 sample messages in the group
+- 2 sample announcements
+- 1 resolved SOS from yesterday
+- 1 active SOS (for admin demo)
+- 1 QR card for Rajesh Sharma
+
+Add script: "seed": "node server/seed.js"
+
+=============================================================
+FINAL REQUIREMENTS
+=============================================================
+- All routes tested and working before submission
+- Socket.io client URL in frontend .env:
+  VITE_BACKEND_URL=https://your-app.replit.app
+- Database auto-initializes on first start
+- Seed script works: npm run seed
+- Health check endpoint works: /health
+- Server and frontend start together: npm run dev
+- No hardcoded credentials anywhere
+- All sensitive data in .env only
+- Graceful shutdown on SIGTERM
