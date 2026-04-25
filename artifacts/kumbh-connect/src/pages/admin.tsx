@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PageShell } from "@/components/PageShell";
 import { Icon } from "@/components/Icon";
+import { SosMap } from "@/components/SosMap";
 import {
   useCreateAnnouncement,
   useGetAdminAnnouncements,
@@ -70,6 +71,10 @@ export default function AdminPage() {
           <StatBox label="Total users" value={s.totalUsers ?? 0} icon="group" />
           <StatBox label="Total groups" value={s.totalGroups ?? 0} icon="diversity_3" />
           <StatBox label="Active zones" value={s.activeZones ?? 0} icon="public" />
+        </div>
+
+        <div className="mt-8">
+          <SosMap alerts={(sos as any)?.alerts ?? []} />
         </div>
 
         <div className="mt-8 grid lg:grid-cols-3 gap-6">
