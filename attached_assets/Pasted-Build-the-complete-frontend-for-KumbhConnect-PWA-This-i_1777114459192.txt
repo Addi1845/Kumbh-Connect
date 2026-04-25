@@ -1,0 +1,771 @@
+Build the complete frontend for KumbhConnect PWA.
+This is a React 19 + Vite + TailwindCSS + react-router-dom project.
+
+=============================================================
+STITCH DESIGN SYSTEM — USE EXACTLY AS SPECIFIED
+=============================================================
+This project uses the "Heritage Utility" design system 
+exported from Google Stitch. Use these EXACT tokens.
+
+TAILWIND CONFIG (extend these colors):
+"surface": "#fff8f5"
+"surface-dim": "#e1d8d4"
+"surface-bright": "#fff8f5"
+"surface-container-lowest": "#ffffff"
+"surface-container-low": "#fcf2ee"
+"surface-container": "#f6ece8"
+"surface-container-high": "#f0e6e2"
+"surface-container-highest": "#eae1dd"
+"on-surface": "#1f1b19"
+"on-surface-variant": "#574237"
+"outline": "#8a7265"
+"outline-variant": "#dec1b2"
+"primary": "#974400"
+"on-primary": "#ffffff"
+"primary-container": "#bd5700"
+"secondary": "#00696b"
+"on-secondary": "#ffffff"
+"secondary-container": "#9cedef"
+"on-secondary-container": "#066e70"
+"error": "#ba1a1a"
+"on-error": "#ffffff"
+"error-container": "#ffdad6"
+"background": "#fff8f5"
+"on-background": "#1f1b19"
+"surface-variant": "#eae1dd"
+"inverse-surface": "#342f2d"
+"inverse-on-surface": "#f9efeb"
+
+CUSTOM COLORS (add to Tailwind config):
+Nav bar bg:        #2C1810
+Nav active:        #E8783A
+Saffron primary:   #C45A00
+Saffron light:     #E8783A
+Vermillion:        #B91C1C  (SOS ONLY)
+Border subtle:     #DDD6CE
+
+TYPOGRAPHY (extend fontFamily + fontSize):
+fontFamily:
+  "h1": ["Cormorant Garamond"]
+  "h2": ["Cormorant Garamond"]
+  "h3": ["Cormorant Garamond"]
+  "body-md": ["DM Sans"]
+  "body-lg": ["DM Sans"]
+  "button": ["DM Sans"]
+  "label-sm": ["DM Sans"]
+  "pill": ["DM Sans"]
+
+fontSize:
+  "h1": ["36px", { lineHeight: "1.2", fontWeight: "600" }]
+  "h2": ["28px", { lineHeight: "1.3", fontWeight: "600" }]
+  "h3": ["22px", { lineHeight: "1.4", fontWeight: "500" }]
+  "body-lg": ["16px", { lineHeight: "1.6", fontWeight: "400" }]
+  "body-md": ["14px", { lineHeight: "1.5", fontWeight: "400" }]
+  "button": ["14px", { lineHeight: "1", fontWeight: "500" }]
+  "label-sm": ["13px", { lineHeight: "1.2", fontWeight: "500" }]
+  "pill": ["11px", { lineHeight: "1", letterSpacing: "0.06em", 
+            fontWeight: "600" }]
+
+SPACING (extend):
+"base": "4px", "xs": "8px", "sm": "12px", "md": "16px"
+"lg": "20px", "xl": "32px", "gutter": "16px", "margin": "20px"
+
+BORDER RADIUS (extend):
+"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", 
+"full": "9999px"
+
+ICONS: Google Material Symbols Outlined
+Import: https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1
+Usage: <span className="material-symbols-outlined">icon_name</span>
+
+GOOGLE FONTS:
+https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;700
+
+CARD COMPONENT STANDARD:
+bg-white border border-[#DDD6CE] rounded-xl p-lg
+shadow: 0 2px 8px rgba(26,22,20,0.06)
+hover: shadow-md
+
+BUTTON STANDARDS:
+Primary: bg-[#C45A00] text-white rounded-lg px-xl py-lg
+         font-button hover:bg-[#A34800]
+Secondary: border-2 border-[#C45A00] text-[#C45A00] 
+           rounded-lg px-xl py-lg font-button
+SOS: bg-[#B91C1C] text-white rounded-full
+     shadow-lg shadow-red-900/30
+
+=============================================================
+PROJECT STRUCTURE
+=============================================================
+src/
+  components/
+    Header.tsx
+    BottomNav.tsx
+    SosButton.tsx      (floating, used on all pages)
+    ToastNotification.tsx
+  pages/
+    LandingPage.tsx
+    RegisterPage.tsx
+    DashboardPage.tsx
+    ChatPage.tsx
+    SosPage.tsx
+    QrCardPage.tsx
+    QrScanPage.tsx
+    AdminPage.tsx
+  context/
+    AuthContext.tsx    (user state, JWT token)
+    SocketContext.tsx  (socket.io connection)
+  App.tsx
+  main.tsx
+  index.css
+
+=============================================================
+ROUTING — react-router-dom
+=============================================================
+/              → LandingPage   (public)
+/register      → RegisterPage  (public)
+/dashboard     → DashboardPage (protected)
+/chat          → ChatPage      (protected)
+/sos           → SosPage       (protected)
+/qr            → QrCardPage    (protected)
+/scan/:token   → QrScanPage    (public)
+/admin         → AdminPage     (no auth, prototype)
+
+Protected routes: redirect to /register if no JWT in 
+localStorage.
+
+=============================================================
+FIXED HEADER — Header.tsx
+=============================================================
+Matches screenshot exactly:
+bg-[#2C1810] h-16 fixed top-0 z-50 w-full
+
+Left:
+- material-symbols-outlined "local_florist" 
+  text-[#C45A00] filled icon
+- "KumbhConnect" DM Sans text-white text-base font-bold
+
+Right:
+- Desktop: nav links (Home / Features / Safety) 
+  in text-white/70, active in text-[#E8783A]
+- language icon (material symbol) text-[#C45A00]
+- sensors icon (material symbol) text-[#C45A00]
+  → sensors icon shows green dot pulse when connected
+     amber when reconnecting, gray when offline
+
+=============================================================
+BOTTOM NAV — BottomNav.tsx
+=============================================================
+Matches screenshot exactly.
+Fixed bottom, bg-white, border-t border-[#DDD6CE] h-16
+Hidden on /admin and / (landing)
+
+5 tabs:
+1. HOME — home icon (filled when active)
+2. CHAT — chat icon
+3. SOS CENTER — bg-[#B91C1C] circle, emergency icon,
+   elevated -translate-y-2, scale-110, shadow-lg
+   Shows SOS label below
+4. QR CARD — qr_code_scanner icon
+5. ADMIN — admin_panel_settings icon
+
+Active tab: text-[#C45A00], filled icon variation
+Inactive: text-[#7A6E68]
+SOS center button: always vermillion, never changes
+
+=============================================================
+PAGE 1 — LANDING PAGE  /
+=============================================================
+Exactly matches screenshot 8.
+
+HERO:
+.hero-gradient { background: linear-gradient(
+  to bottom, #2C1810 0%, #F7F3EE 100%) }
+min-h-[870px] flex flex-col items-center justify-center
+
+Content (centered):
+- local_florist icon filled, text-[#C45A00] text-5xl
+- "KumbhConnect" font-h1 text-white
+- "Family safety and communication for Kumbh Mela 2027"
+  font-body-lg text-white/70
+- Two buttons: "Get Started" (primary saffron) → /register
+               "Learn More" (outlined cream) → scrolls down
+
+STATS ROW (3 cards, glass morphism):
+bg-white/80 backdrop-blur-md p-lg rounded-xl 
+border border-[#DDD6CE]
+- "10 Cr+" / "PILGRIMS SUPPORTED"
+- "0" / "INTERNET REQUIRED"  
+- "3" / "CORE FEATURES"
+Numbers: font-h2 text-primary
+Labels: font-pill text-on-surface-variant uppercase
+
+FEATURE SECTION:
+Header: "SECURE CONNECTIVITY" pill (saffron)
+        "Traditional Faith, Modern Protection" font-h1
+
+3 CARDS:
+1. hub icon — "Mesh Messenger"
+   "Connect with your group via Bluetooth and Wi-Fi Direct
+    when cell towers are congested or down."
+   Image placeholder (rounded-lg h-40)
+
+2. qr_code_2 icon — "QR Family Card"
+   "Generate unique ID cards for elders and children.
+    Volunteers can scan them to reunite families instantly."
+   Image placeholder
+
+3. emergency icon (error color) — "Emergency Response"
+   "One-tap SOS button that broadcasts your location to
+    nearby volunteers and authorities even in offline mode."
+   Image placeholder
+
+CTA SECTION:
+White card, centered:
+"Ready for the 2027 Mahakumbh?"
+"Ensure your family's safety today."
+Two buttons: "Download App" / "Contact Authorities"
+
+FOOTER:
+bg-[#2C1810] text-[#F7F3EE]
+4-column grid:
+Col 1-2: Logo + tagline
+Col 3: PLATFORM links (Features, Mesh Network, 
+        Family Tracking)
+Col 4: SUPPORT links (Volunteer Login, Admin Portal,
+        Emergency Hotline)
+Bottom row: © 2027 + Privacy Policy + Terms
+
+=============================================================
+PAGE 2 — REGISTER  /register
+=============================================================
+Matches screenshot 6 exactly.
+
+Centered card max-w-[420px]:
+- "Create Account" font-h2
+- "Join the Kumbh Mela safety network" 
+  font-body-md text-on-surface-variant
+- Step indicator: two segments, active = #C45A00, 
+  inactive = #DDD6CE. "STEP 1 OF 2" label-sm
+
+STEP 1 — Phone Entry:
+Label: "MOBILE NUMBER" font-pill uppercase
+Input row: "+91" locked prefix box + 10-digit input
+           Both: border border-[#DDD6CE] rounded-lg
+"Send OTP" primary button (full width)
+Divider: "THEN COMPLETE PROFILE"
+
+STEP 2 (revealed after Send OTP):
+Label: "6-DIGIT VERIFICATION CODE"
+6 individual 48px square inputs, auto-advance on type
+Paste support (auto-fill all 6 from clipboard)
+
+Label: "FULL NAME"
+Input: text field
+
+Label: "ASSIGNED ZONE"
+Select: Zone A / B / C / D / E / F
+
+"Verify & Continue" button — disabled until all filled,
+enabled (saffron) when complete
+
+Footer: "By registering, you agree to the Safety Protocols
+         and Privacy Terms." with saffron links
+
+On success: store JWT + user in localStorage → /dashboard
+
+=============================================================
+PAGE 3 — DASHBOARD  /dashboard
+=============================================================
+Matches screenshot 5 exactly.
+
+ANNOUNCEMENT BANNER (top, full width):
+bg-[#C45A00] text-white
+Scrolling marquee: announcement text looping
+Pulsing dot on left
+Hidden if no announcements
+
+MESH STATUS ROW:
+3 sections divided by vertical rules:
+● Connected (green dot)  |  247 Nodes  |  ↻ Sync Live
+font-label-sm, use real socket state
+
+SOS CARD:
+White card, vermillion left border (4px).
+"Emergency Assistance" font-h3
+"Press for 3 seconds to alert safety team"
+font-body-md text-on-surface-variant
+Center: SOS button circle (matches screenshot)
+  Outer ring: dashed border-[#B91C1C]/40, rotating 8s
+  Middle: border-[#B91C1C]/30
+  Core: bg-[#B91C1C] rounded-full w-20 h-20
+        emergency icon white text-3xl + "SOS" label
+
+FAMILY GROUP CARD:
+White card, saffron left border (4px).
+"Family Group" label-sm + location "Zone C • Near Ram Ghat"
+Member avatar row (3 overlap avatars + "+3" pill)
+"Open Chat" primary button full width → /chat
+users icon top right
+
+2-COLUMN ROW:
+Left: "YOUR IDENTITY" card
+  QR preview (64px thumbnail)
+  "Manage QR Card" link in saffron → /qr
+
+Right: "STATUS" card
+  "Safe" font-h3 text-secondary
+  "Last sync: 2m ago" label-sm muted
+
+RECENT ACTIVITY (bottom):
+"Recent Activity" heading + "View All" link
+3 activity rows:
+Each: icon in colored circle + text + timestamp
+Examples:
+- message icon — "Message from Rahul" — "2 hours ago"
+- check circle — (previous item) — "Yesterday, 4:30 PM"
+- shield icon — "Safety Check Pulse" — "Today, 9:00 AM"
+
+=============================================================
+PAGE 4 — CHAT  /chat
+=============================================================
+Matches screenshot 7 exactly.
+
+CHAT HEADER (fixed, below main header):
+Family avatar (group photo) + "Sharma Family" font-h3
+Group code pill: "NAS-772" outlined
+"3 of 4 online" with green dot
+3-dot menu icon right
+
+DELIVERY MODE BANNER:
+Slim strip below header:
+Green: wifi icon + "WIFI · MESSAGES SENDING VIA INTERNET"
+Amber: sensors icon + "MESH · RELAYING THROUGH SERVER"
+Gray: cloud_off + "OFFLINE · MESSAGES QUEUED"
+
+MESSAGES AREA (scrollable):
+Date separator: "TODAY" centered, font-pill muted
+
+RECEIVED BUBBLES (left aligned):
+Sender name above: "MAMTA" font-pill uppercase muted
+White card bg-white border border-[#DDD6CE]
+rounded-xl rounded-tl-sm max-w-[75%]
+Below: "10:42 AM" + mesh icon + "MESH" 
+       font-pill text-secondary
+
+SENT BUBBLES (right aligned):
+bg-[#C45A00] text-white
+rounded-xl rounded-tr-sm max-w-[75%]
+Below: "10:45 AM" + wifi icon + "WIFI" + double check
+       font-pill text-white/70
+
+IMAGE MESSAGE (received):
+Same bubble with image inside (rounded-lg)
+Caption below image as text
+
+SAFETY ALERT CARD (inline in chat):
+bg-error-container border-l-4 border-[#B91C1C]
+emergency icon in circle
+"[Name] hasn't moved in 10 mins" font-label-sm font-bold
+Subtitle + "VIEW ON MAP" link in vermillion
+
+INPUT BAR (fixed bottom, above nav):
+bg-white border-t border-[#DDD6CE]
+Left: + icon button (attachment)
+Center: rounded pill input "Message group..."
+Right: send button bg-[#C45A00] rounded-full
+       with send arrow icon
+
+CREATE/JOIN GROUP STATE:
+If no group exists, show centered card with tabs:
+"Create Group" / "Join Group"
+Create: name input + "Create" button
+        → show generated 6-char code in large mono display
+Join: 6-char code input + "Join Group" button
+
+=============================================================
+PAGE 5 — SOS PAGE  /sos
+=============================================================
+Matches screenshot 4 exactly.
+
+Background: bg-[#FFF5F5]
+
+INFO CARD (top):
+White card, vermillion border.
+location_on icon in error-container circle.
+"Emergency Alert" font-label-sm font-bold text-error
+"Activating SOS will broadcast your GPS location to the 
+ nearest Medical, Police, and Volunteer units within 
+ a 500m radius."
+
+MAIN SOS (centered):
+Outer dashed ring: 220px, border-dashed border-[#B91C1C]/40
+                   animate-spin duration-[8000ms]
+Middle ring: 180px, border-[#B91C1C]/30
+Core button: 140px bg-[#B91C1C] rounded-full
+             local_fire_department icon white text-4xl
+             "HOLD SOS" DM Sans white font-bold
+
+On hold (3 second):
+- stroke-dashoffset countdown ring fills
+- Confirm dialog appears
+
+ACTIVATED STATE:
+"SIGNAL ACTIVE" pill (green dot)
+"Zone B · Ramkund Ghat" font-h2 (Cormorant Garamond)
+"14 devices notified near you" font-body-md muted
+"Cancel SOS" outlined vermillion button
+
+NEARBY RESOURCES:
+"Nearby Resources" heading + "500M RADIUS" saffron label
+
+Resource cards (match screenshot):
+Each: icon in surface-container square + 
+      type label (MEDICAL POST / POLICE UNIT) font-pill +
+      name font-label-sm font-bold +
+      distance + status (Dispatching / Alerted / En route)
+      call/directions icon button right
+
+=============================================================
+PAGE 6 — QR CARD  /qr
+=============================================================
+Matches screenshot 2 exactly.
+
+QR SCANNED NOTIFICATION (top, dismissible):
+bg-[#FFF3E0] border border-[#E8783A]/40 rounded-xl
+Bell icon + "Your QR was scanned · 15 min ago"
+X dismiss button
+
+FAMILY CARD (printable):
+White card, saffron top border 4px:
+"NASHIK KUMBH MELA 2027" font-pill uppercase centered
+"Sharma Family Pilgrimage" font-h3 centered
+
+Corner marks: L-shaped CSS borders in #B8860B
+QR code area (200px): corner bracket marks in saffron
+Large QR (use qrcode.react QRCodeSVG component)
+
+Divider line
+
+"REGISTERED MEMBERS" font-pill + "5 Members Total" saffron
+
+Member rows (each):
+Name font-label-sm font-bold + role muted + phone right
+Primary contact: phone number visible
+Children: "Linked to Primary"
+
+EMERGENCY HUB CARD:
+border border-[#B91C1C]/30 bg-[#FFF5F5] rounded-xl
+"Emergency Hub Contact" text-error font-bold
+Hub name + red call button circle (bg-[#B91C1C])
+
+PRIVACY CARD (bottom):
+surface-container bg, info icon
+"Privacy Protected" font-label-sm font-bold
+Description text
+
+GENERATE FORM STATE (if no QR):
+Form with fields:
+Family name / Home district / Zone / Gate /
+Emergency contact name + phone /
+Up to 6 members (name + phone each)
+"Generate QR Card" primary button
+→ POST /api/qr/generate, show card on success
+
+DOWNLOAD BUTTON:
+"Download as PNG" — use html2canvas on the card div
+"Print Card" — window.print()
+
+=============================================================
+PAGE 7 — QR SCAN  /scan/:token
+=============================================================
+Matches screenshot 3 exactly.
+
+PUBLIC PAGE — no header, no nav.
+
+GOLD HELP BANNER (full width):
+bg-[#B8860B] text-white
+warning icon + "Help is on the way" font-h3
+
+FOUND PERSON CARD:
+Avatar (64px rounded circle) + "FOUND PERSON" pill
+Name: font-h2 Cormorant Garamond
+Zone row: "Zone" label + "Ram Kund (Sector 4)"
+Gate row: "Last Seen Gate" label + "Gate No. 12"
+
+"FAMILY MEMBERS NEARBY" font-pill uppercase muted
+
+CALL BUTTONS (green, full width each):
+bg-[#166534] text-white rounded-xl p-4
+phone icon + "Call [Name]" font-label-sm font-bold
+Role pill right: "SON" / "DAUGHTER" bg-black/20 text-white
+
+PRIMARY EMERGENCY CONTACT CARD:
+border-[#B91C1C] border bg-[#FFF5F5]
+warning icon text-error
+"PRIMARY EMERGENCY CONTACT" font-pill text-error uppercase
+Description text
+"Call Emergency Contact" button bg-[#B91C1C] full width
+
+FOOTER TEXT (centered muted):
+"Unable to reach anyone? Please find the nearest Mela 
+ Security Guard or dial"
+"112 (Emergency Services)" in text-[#B91C1C] link
+
+MAP PLACEHOLDER (bottom):
+Rounded card with static map image placeholder
+"Current Location: Ram Kund" pill centered on map
+
+=============================================================
+PAGE 8 — ADMIN  /admin
+=============================================================
+Matches screenshot 1 exactly.
+
+Full width layout (max-w-7xl mx-auto)
+
+HEADER BAR:
+bg-[#2C1810] + "KumbhConnect" logo left
+"ADMIN LIVE" green pill right (with pulse dot)
+language + sensors icons
+
+STATS ROW (4 cards equal width):
+ACTIVE SOS: number in text-error (14)
+            emergency_share icon text-error
+RESOLVED: number in text-secondary (128)
+          check_circle icon text-secondary
+USERS ONLINE: number text-on-surface (8.4k)
+              group icon
+ACTIVE ZONES: number text-primary (22)
+              map icon text-[#B8860B]
+
+TWO-COLUMN LAYOUT:
+
+LEFT (60%):
+"Active Emergency Alerts" heading +
+"View Map Interface" saffron link right
+
+SOS ALERT CARDS:
+Each card: white bg, border,
+           left border 4px (red=CRITICAL, amber=ASSISTANCE)
+
+Card content (matches screenshot):
+- Severity pill: "CRITICAL" bg-error text-white
+                 "ASSISTANCE" bg-[#92400E] text-white
+- Location: "Ram Ghat – Sector 4" font-label-sm font-bold
+- "Mark Resolved" button: 
+  CRITICAL: bg-[#B91C1C] text-white with check icon
+  ASSISTANCE: outlined vermillion with check icon
+- Incident: "Medical Emergency: Heat Exhaustion" 
+  font-body-lg text-on-surface
+- GPS: location_on icon + coordinates font-body-md muted
+- Divider line
+- Avatar icon + "Rajesh K. (User ID: 8829)" muted
+  + "Reported 4m ago" muted right
+
+On "Mark Resolved": card fades out, resolved count +1
+
+MAP PLACEHOLDER (below alerts):
+Dark gray rounded-xl h-48
+"Interactive Live Map View" label bottom left
+fullscreen icon bottom right
+
+RIGHT (40%):
+"Send Zone Announcement" heading font-h3
+
+"TARGET ZONE" label
+Dropdown: "All Zones (Broadcast)" + zone options
+
+"MESSAGE BODY" label
+Textarea: "Enter safety announcement or guidance message..."
+border border-[#DDD6CE] rounded-xl min-h-[120px]
+
+"Broadcast Announcement" primary button full width
+broadcast_on_home icon + label
+
+"RECENT ANNOUNCEMENTS" font-pill uppercase muted
+
+3 announcement rows:
+- history icon saffron
+- Message text font-body-md
+- "Sent 22 mins ago • Ram Ghat" font-label-sm muted
+Divider between each
+
+"VIEW LOG HISTORY" centered saffron link
+
+=============================================================
+SOCKET.IO INTEGRATION — SocketContext.tsx
+=============================================================
+Connect to: http://localhost:3001
+
+On mount (if user in localStorage):
+- socket.emit("join_zone", user.zone)
+- socket.emit("join_personal", user.id)
+
+Events to handle:
+
+receive_message:
+→ If on /chat: add bubble to messages array
+→ If elsewhere: show toast "[Name]: [preview]"
+
+sos_alert:
+→ Full screen overlay (all pages):
+  bg-[#B91C1C]/95 backdrop-blur-sm
+  "⚠ SOS ALERT IN YOUR ZONE"
+  "[Name] needs help — [location]"
+  "I Can Help" button (white text)
+  "Dismiss" button (outlined white)
+  Auto dismiss 15s
+
+new_announcement:
+→ Update dashboard announcement banner
+→ Show toast if not on dashboard
+
+qr_scanned:
+→ Toast notification:
+  Bell icon + "Your QR was scanned just now"
+  bg-[#FFF3E0] border-[#E8783A]
+
+=============================================================
+TOAST SYSTEM — ToastNotification.tsx
+=============================================================
+Fixed top-right, z-50
+Slides in from top (translateY -100% → 0, 200ms ease-out)
+Auto dismiss: 5 seconds with progress bar
+(thin saffron line depleting across bottom)
+
+Types:
+- info: surface-container bg, on-surface text
+- success: secondary-container bg, on-secondary text
+- warning: bg-[#FFF3E0], saffron border
+- error: error-container bg, error text
+
+=============================================================
+AUTH CONTEXT — AuthContext.tsx
+=============================================================
+Store in localStorage:
+- "kc_token": JWT string
+- "kc_user": JSON { id, name, phone, zone }
+
+useAuth() hook exposes:
+- user, token, login(user, token), logout()
+
+Protected route wrapper:
+If no token → <Navigate to="/register" />
+
+=============================================================
+API INTEGRATION — axios
+=============================================================
+Base URL: import.meta.env.VITE_BACKEND_URL
+          (fallback: http://localhost:3001)
+
+All requests: Authorization: Bearer ${token} header
+
+Endpoints to wire:
+POST /api/auth/send-otp     { phone }
+POST /api/auth/verify-otp   { phone, otp, name, zone }
+POST /api/groups/create     { groupName }
+POST /api/groups/join       { code }
+GET  /api/groups/mine
+GET  /api/messages/:groupId
+POST /api/messages          { groupId, content }
+POST /api/sos               { lat, lng, zone }
+POST /api/sos/:id/resolve
+GET  /api/sos/active
+POST /api/qr/generate       { familyData }
+GET  /api/qr/:token
+POST /api/qr/:token/notify
+GET  /api/announcements
+POST /api/announcements     { zone, content }
+
+=============================================================
+PWA SETUP
+=============================================================
+manifest.json:
+{
+  "name": "KumbhConnect",
+  "short_name": "KumbhConnect",
+  "theme_color": "#2C1810",
+  "background_color": "#fff8f5",
+  "display": "standalone",
+  "start_url": "/",
+  "icons": [{ sizes: "192x192", 512x512 }]
+}
+
+Service worker stub:
+- Cache app shell on install
+- Serve from cache when offline
+
+=============================================================
+ANIMATIONS
+=============================================================
+SOS outer ring:     animate-spin duration-[8000ms]
+SOS pulse ring:     animate-pulse
+Location pulse:     custom: scale 1→1.6 opacity 1→0, 2s
+Toast slide:        translateY(-100%→0) 200ms ease-out
+Progress bar:       width 100%→0% linear 5s
+Card hover:         hover:-translate-y-0.5 hover:shadow-md
+Announcement:       marquee scroll left 20s linear infinite
+New alert card:     animate-[slideDown_250ms_ease-out]
+Alert resolve:      opacity-0 + max-h-0 collapse 300ms
+Page transition:    opacity 0→1 180ms ease-out
+
+=============================================================
+GLOBAL CSS (index.css)
+=============================================================
+@import url(Google Fonts — Cormorant Garamond + DM Sans)
+@import "tailwindcss"
+
+Custom:
+.hero-gradient {
+  background: linear-gradient(to bottom, #2C1810 0%, 
+              #F7F3EE 100%);
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 
+                           'GRAD' 0, 'opsz' 24;
+}
+
+.material-symbols-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 400,
+                           'GRAD' 0, 'opsz' 24;
+}
+
+Scrollbar:
+::-webkit-scrollbar { width: 4px }
+::-webkit-scrollbar-track { background: #fff8f5 }
+::-webkit-scrollbar-thumb { background: #DDD6CE; 
+                             border-radius: 9999px }
+
+body { overflow-x: hidden }
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-12px) }
+  to { opacity: 1; transform: translateY(0) }
+}
+
+@keyframes marquee {
+  from { transform: translateX(100%) }
+  to { transform: translateX(-100%) }
+}
+
+=============================================================
+FINAL REQUIREMENTS
+=============================================================
+- Every page must be fully built — zero stubs
+- All forms have validation with error messages
+  in text-error below fields
+- All buttons have loading state (spinner replaces text)
+- All socket events wired in SocketContext
+- Graceful degradation: if socket offline,
+  app shows amber banner "Mesh unavailable" but works
+- Mobile first (390px), scales to desktop
+- Admin page: min 768px, no bottom nav
+- Landing page: no bottom nav, desktop header nav visible
+- QR scan page (/scan/:token): no header, no nav, public
+- qrcode.react QRCodeSVG used for all QR rendering
+- html2canvas used for PNG download on /qr page
+- useEffect cleanup on all socket listeners
+- No TypeScript errors — all types in types.ts
+- Deployable on Replit: npm run dev works immediately
+  after setting VITE_BACKEND_URL in .env
